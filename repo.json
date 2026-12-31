@@ -1,0 +1,63 @@
+{
+  "name": "My jinsb Tweaks",
+  "description": "Tweak tùy chỉnh Status Bar cho jinsb",
+  "packages": [
+    {
+      "id": "com.custom.sbsize",
+      "name": "SBSize",
+      "version": "1.0",
+      "author": "H250604",
+      "section": "Status Bar",
+      "description": "Chỉnh riêng cỡ chữ đồng hồ và tỉ lệ icon Wi-Fi, Sóng, Pin trên Status Bar (giữ nguyên 1 dòng).",
+      "prefs": [
+        {
+          "key": "clockEnabled",
+          "title": "Chỉnh đồng hồ",
+          "kind": "switch",
+          "default": true
+        },
+        {
+          "key": "clockSize",
+          "title": "Cỡ chữ đồng hồ (pt)",
+          "kind": "slider",
+          "default": 13,
+          "min": 8,
+          "max": 20,
+          "step": 0.5
+        },
+        {
+          "key": "clockWeight",
+          "title": "Độ đậm đồng hồ",
+          "kind": "choice",
+          "options": [
+            "Regular",
+            "Medium",
+            "Semibold",
+            "Bold"
+          ],
+          "default": "Semibold"
+        },
+        {
+          "key": "iconsEnabled",
+          "title": "Chỉnh Wi-Fi, Sóng, Pin",
+          "kind": "switch",
+          "default": true
+        },
+        {
+          "key": "iconScale",
+          "title": "Tỉ lệ Wi-Fi, Sóng, Pin (%)",
+          "kind": "slider",
+          "default": 85,
+          "min": 50,
+          "max": 130,
+          "step": 1
+        },
+        {
+          "kind": "note",
+          "title": "Mặc định iOS: đồng hồ ~15pt, icon 100%. Nên tắt tweak 2nd nếu không dùng chế độ 2 dòng."
+        }
+      ],
+      "script": "// SBSize - Chinh co dong ho va ti le icon Wi-Fi, Song, Pin tren Status Bar\nconst UIFont = cls(\"UIFont\");\nlet enabled = true;\nlet stockFont = null;\n\nfunction isClock(s) {\n  if (!s || s.length < 4 || s.length > 20) return false;\n  if (s.indexOf(\"\\n\") !== -1 || s.indexOf(\"%\") !== -1 || s.indexOf(\"/\") !== -1) return false;\n  return /^[^0-9]{0,8}\\d{1,2}[:.]\\d{2}([:.]\\d{2})?[^0-9]{0,8}$/.test(s);\n}\n\nfunction getLabelText(v) {\n  const t = v.text();\n  if (t) return String(t);\n  const a = v.attributedText();\n  if (a) {\n    const s = a.string();\n    if (s) return String(s);\n  }\n  return \"\";\n}\n\nfunction clockWeightValue() {\n  const w = pref(\"clockWeight\");\n  if (w === \"Regular\" || w === 0) return 0.0;\n  if (w === \"Medium\" || w === 1) return 0.23;\n  if (w === \"Bold\" || w === 3) return 0.4;\n  return 0.3;\n}\n\nfunction makeClockFont() {\n  const sz = Number(pref(\"clockSize\"));\n  const size = (sz >= 6 && sz <= 28) ? sz : 13;\n  return UIFont.systemFontOfSize_weight_(size, clockWeightValue());\n}\n\nfunction applyClockToView(v) {\n  if (!v) return;\n  const s = getLabelText(v);\n  if (!isClock(s)) return;\n  if (!stockFont) {\n    const cur = v.font();\n    if (cur) stockFont = cur;\n  }\n  if (enabled && !!pref(\"clockEnabled\")) {\n    v.setFont_(makeClockFont());\n  } else {\n    v.setFont_(stockFont || UIFont.systemFontOfSize_weight_(15, 0.3));\n  }\n  v.invalidateIntrinsicContentSize();\n}\n\nfunction applyIcons() {\n  const useScale = enabled && !!pref(\"iconsEnabled\");\n  const pct = Number(pref(\"iconScale\"));\n  const s = useScale ? Math.max(0.4, Math.min(1.5, (pct > 0 ? pct : 85) / 100)) : 1.0;\n  const targetClasses = [\"STUIStatusBarSignalView\", \"_UIBatteryView\", \"_UIStatusBarSignalView\"];\n  for (const name of targetClasses) {\n    for (const v of views(name)) {\n      const cur = v.transform();\n      if (!cur || Math.abs(cur[0] - s) > 0.005 || Math.abs(cur[3] - s) > 0.005) {\n        v.setTransform_([s, 0, 0, s, 0, 0]);\n      }\n    }\n  }\n}\n\nfunction applyAll() {\n  for (const v of views(\"STUIStatusBarStringView\")) {\n    applyClockToView(v);\n  }\n  applyIcons();\n}\n\nhook(\"STUIStatusBarStringView\", \"applyStyleAttributes:\", (self, orig, attrs) => {\n  orig(attrs);\n  if (enabled && !!pref(\"clockEnabled\")) applyClockToView(self);\n});\n\nhook(\"STUIStatusBarStringView\", \"setText:\", (self, orig, text) => {\n  orig(text);\n  if (enabled && !!pref(\"clockEnabled\") && text && isClock(String(text))) {\n    applyClockToView(self);\n  }\n});\n\nhook(\"STUIStatusBarStringView\", \"setAttributedText:\", (self, orig, attr) => {\n  orig(attr);\n  if (enabled && !!pref(\"clockEnabled\") && attr) {\n    const str = attr.string();\n    if (str && isClock(String(str))) applyClockToView(self);\n  }\n});\n\napplyAll();\nonPrefs(() => applyAll());\nonSwitch(state => {\n  enabled = !!state;\n  applyAll();\n});\nevery(3, () => {\n  if (enabled) applyIcons();\n});\nlog(\"SBSize ready\");\n"
+    }
+  ]
+}
