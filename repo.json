@@ -5,11 +5,20 @@
     {
       "id": "com.custom.sbsize",
       "name": "SBSize",
-      "version": "1.0",
+      "version": "1.1",
       "author": "H250604",
       "section": "Status Bar",
-      "description": "Chỉnh riêng cỡ chữ đồng hồ và tỉ lệ icon Wi-Fi, Sóng, Pin trên Status Bar (giữ nguyên 1 dòng).",
+      "description": "Chỉnh cỡ chữ đồng hồ, 4G/5G/LTE, toàn bộ icon (Wi-Fi, Sóng, Pin, Định vị, Không làm phiền, VPN...) và tỉ lệ tổng cả Status Bar.",
       "prefs": [
+        {
+          "key": "globalScale",
+          "title": "Tỉ lệ tổng cả Status Bar (%)",
+          "kind": "slider",
+          "default": 100,
+          "min": 60,
+          "max": 130,
+          "step": 1
+        },
         {
           "key": "clockEnabled",
           "title": "Chỉnh đồng hồ",
@@ -38,14 +47,41 @@
           "default": "Semibold"
         },
         {
+          "key": "otherTextEnabled",
+          "title": "Chỉnh chữ 4G/5G/LTE & chữ khác",
+          "kind": "switch",
+          "default": true
+        },
+        {
+          "key": "otherTextSize",
+          "title": "Cỡ chữ 4G/5G/LTE & khác (pt)",
+          "kind": "slider",
+          "default": 10.5,
+          "min": 6,
+          "max": 18,
+          "step": 0.5
+        },
+        {
+          "key": "otherTextWeight",
+          "title": "Độ đậm chữ 4G/5G/LTE",
+          "kind": "choice",
+          "options": [
+            "Regular",
+            "Medium",
+            "Semibold",
+            "Bold"
+          ],
+          "default": "Semibold"
+        },
+        {
           "key": "iconsEnabled",
-          "title": "Chỉnh Wi-Fi, Sóng, Pin",
+          "title": "Chỉnh tất cả icon Status Bar",
           "kind": "switch",
           "default": true
         },
         {
           "key": "iconScale",
-          "title": "Tỉ lệ Wi-Fi, Sóng, Pin (%)",
+          "title": "Tỉ lệ tất cả icon (%)",
           "kind": "slider",
           "default": 85,
           "min": 50,
@@ -54,10 +90,10 @@
         },
         {
           "kind": "note",
-          "title": "Mặc định iOS: đồng hồ ~15pt, icon 100%. Nên tắt tweak 2nd nếu không dùng chế độ 2 dòng."
+          "title": "Gồm Wi-Fi, Sóng, Pin, Định vị, Không làm phiền, Báo thức, VPN... Kéo 'Tỉ lệ tổng' để thu phóng cả thanh cùng lúc."
         }
       ],
-      "script": "// SBSize - Chinh co dong ho va ti le icon Wi-Fi, Song, Pin tren Status Bar\nconst UIFont = cls(\"UIFont\");\nlet enabled = true;\nlet stockFont = null;\n\nfunction isClock(s) {\n  if (!s || s.length < 4 || s.length > 20) return false;\n  if (s.indexOf(\"\\n\") !== -1 || s.indexOf(\"%\") !== -1 || s.indexOf(\"/\") !== -1) return false;\n  return /^[^0-9]{0,8}\\d{1,2}[:.]\\d{2}([:.]\\d{2})?[^0-9]{0,8}$/.test(s);\n}\n\nfunction getLabelText(v) {\n  const t = v.text();\n  if (t) return String(t);\n  const a = v.attributedText();\n  if (a) {\n    const s = a.string();\n    if (s) return String(s);\n  }\n  return \"\";\n}\n\nfunction clockWeightValue() {\n  const w = pref(\"clockWeight\");\n  if (w === \"Regular\" || w === 0) return 0.0;\n  if (w === \"Medium\" || w === 1) return 0.23;\n  if (w === \"Bold\" || w === 3) return 0.4;\n  return 0.3;\n}\n\nfunction makeClockFont() {\n  const sz = Number(pref(\"clockSize\"));\n  const size = (sz >= 6 && sz <= 28) ? sz : 13;\n  return UIFont.systemFontOfSize_weight_(size, clockWeightValue());\n}\n\nfunction applyClockToView(v) {\n  if (!v) return;\n  const s = getLabelText(v);\n  if (!isClock(s)) return;\n  if (!stockFont) {\n    const cur = v.font();\n    if (cur) stockFont = cur;\n  }\n  if (enabled && !!pref(\"clockEnabled\")) {\n    v.setFont_(makeClockFont());\n  } else {\n    v.setFont_(stockFont || UIFont.systemFontOfSize_weight_(15, 0.3));\n  }\n  v.invalidateIntrinsicContentSize();\n}\n\nfunction applyIcons() {\n  const useScale = enabled && !!pref(\"iconsEnabled\");\n  const pct = Number(pref(\"iconScale\"));\n  const s = useScale ? Math.max(0.4, Math.min(1.5, (pct > 0 ? pct : 85) / 100)) : 1.0;\n  const targetClasses = [\"STUIStatusBarSignalView\", \"_UIBatteryView\", \"_UIStatusBarSignalView\"];\n  for (const name of targetClasses) {\n    for (const v of views(name)) {\n      const cur = v.transform();\n      if (!cur || Math.abs(cur[0] - s) > 0.005 || Math.abs(cur[3] - s) > 0.005) {\n        v.setTransform_([s, 0, 0, s, 0, 0]);\n      }\n    }\n  }\n}\n\nfunction applyAll() {\n  for (const v of views(\"STUIStatusBarStringView\")) {\n    applyClockToView(v);\n  }\n  applyIcons();\n}\n\nhook(\"STUIStatusBarStringView\", \"applyStyleAttributes:\", (self, orig, attrs) => {\n  orig(attrs);\n  if (enabled && !!pref(\"clockEnabled\")) applyClockToView(self);\n});\n\nhook(\"STUIStatusBarStringView\", \"setText:\", (self, orig, text) => {\n  orig(text);\n  if (enabled && !!pref(\"clockEnabled\") && text && isClock(String(text))) {\n    applyClockToView(self);\n  }\n});\n\nhook(\"STUIStatusBarStringView\", \"setAttributedText:\", (self, orig, attr) => {\n  orig(attr);\n  if (enabled && !!pref(\"clockEnabled\") && attr) {\n    const str = attr.string();\n    if (str && isClock(String(str))) applyClockToView(self);\n  }\n});\n\napplyAll();\nonPrefs(() => applyAll());\nonSwitch(state => {\n  enabled = !!state;\n  applyAll();\n});\nevery(3, () => {\n  if (enabled) applyIcons();\n});\nlog(\"SBSize ready\");\n"
+      "script": "// SBSize v1.1 - Chinh co chu dong ho, 4G/5G/LTE, toan bo icon va ti le tong Status Bar\nconst UIFont = cls(\"UIFont\");\nlet enabled = true;\nlet stockClockFont = null;\nlet stockOtherFont = null;\n\nconst ICON_CLASSES = [\n  \"STUIStatusBarSignalView\",\n  \"_UIBatteryView\",\n  \"STUIStatusBarImageView\",\n  \"STUIStatusBarBadgeView\",\n  \"STUIStatusBarActivityView\",\n  \"STUIStatusBarIndicatorView\",\n  \"STUIStatusBarPersistentAnimationView\",\n  \"_UIStatusBarSignalView\",\n  \"_UIStatusBarImageView\"\n];\n\nfunction isClock(s) {\n  if (!s || s.length < 4 || s.length > 20) return false;\n  if (s.indexOf(\"\\n\") !== -1 || s.indexOf(\"%\") !== -1 || s.indexOf(\"/\") !== -1) return false;\n  return /^[^0-9]{0,8}\\d{1,2}[:.]\\d{2}([:.]\\d{2})?[^0-9]{0,8}$/.test(s);\n}\n\nfunction getLabelText(v) {\n  const t = v.text();\n  if (t) return String(t);\n  const a = v.attributedText();\n  if (a) {\n    const s = a.string();\n    if (s) return String(s);\n  }\n  return \"\";\n}\n\nfunction weightValue(key) {\n  const w = pref(key);\n  if (w === \"Regular\" || w === 0) return 0.0;\n  if (w === \"Medium\" || w === 1) return 0.23;\n  if (w === \"Bold\" || w === 3) return 0.4;\n  return 0.3;\n}\n\nfunction globalFactor() {\n  const g = Number(pref(\"globalScale\"));\n  if (!(g > 0)) return 1.0;\n  return Math.max(0.5, Math.min(1.5, g / 100));\n}\n\nfunction clampFontSize(sz, fallback) {\n  const v = (sz > 0) ? sz : fallback;\n  return Math.max(5, Math.min(30, v));\n}\n\nfunction applyStringView(v) {\n  if (!v) return;\n  const s = getLabelText(v);\n  if (!s || s.indexOf(\"\\n\") !== -1) return;\n\n  const clock = isClock(s);\n  if (clock) {\n    if (!stockClockFont) {\n      const cur = v.font();\n      if (cur) stockClockFont = cur;\n    }\n    if (!enabled) {\n      v.setFont_(stockClockFont || UIFont.systemFontOfSize_weight_(15, 0.3));\n      v.invalidateIntrinsicContentSize();\n      return;\n    }\n    const g = globalFactor();\n    if (pref(\"clockEnabled\")) {\n      const base = Number(pref(\"clockSize\"));\n      const sz = clampFontSize((base >= 6 ? base : 13) * g, 13);\n      v.setFont_(UIFont.systemFontOfSize_weight_(sz, weightValue(\"clockWeight\")));\n    } else if (Math.abs(g - 1.0) > 0.005) {\n      const base = stockClockFont ? Number(stockClockFont.pointSize()) : 15;\n      v.setFont_(UIFont.systemFontOfSize_weight_(clampFontSize(base * g, 15), 0.3));\n    } else {\n      v.setFont_(stockClockFont || UIFont.systemFontOfSize_weight_(15, 0.3));\n    }\n    v.invalidateIntrinsicContentSize();\n  } else {\n    if (!stockOtherFont) {\n      const cur = v.font();\n      if (cur) stockOtherFont = cur;\n    }\n    if (!enabled) {\n      v.setFont_(stockOtherFont || UIFont.systemFontOfSize_weight_(13, 0.3));\n      v.invalidateIntrinsicContentSize();\n      return;\n    }\n    const g = globalFactor();\n    if (pref(\"otherTextEnabled\")) {\n      const base = Number(pref(\"otherTextSize\"));\n      const sz = clampFontSize((base >= 5 ? base : 10.5) * g, 10.5);\n      v.setFont_(UIFont.systemFontOfSize_weight_(sz, weightValue(\"otherTextWeight\")));\n    } else if (Math.abs(g - 1.0) > 0.005) {\n      const base = stockOtherFont ? Number(stockOtherFont.pointSize()) : 13;\n      v.setFont_(UIFont.systemFontOfSize_weight_(clampFontSize(base * g, 13), 0.3));\n    } else {\n      v.setFont_(stockOtherFont || UIFont.systemFontOfSize_weight_(13, 0.3));\n    }\n    v.invalidateIntrinsicContentSize();\n  }\n}\n\nfunction targetIconScale() {\n  if (!enabled) return 1.0;\n  const g = globalFactor();\n  const base = pref(\"iconsEnabled\") ? (Number(pref(\"iconScale\")) > 0 ? Number(pref(\"iconScale\")) / 100 : 0.85) : 1.0;\n  return Math.max(0.4, Math.min(1.5, base * g));\n}\n\nfunction applyIconView(v, scaleOverride) {\n  if (!v) return;\n  const s = (typeof scaleOverride === \"number\") ? scaleOverride : targetIconScale();\n  const cur = v.transform();\n  if (cur && (Math.abs(cur[1]) > 0.001 || Math.abs(cur[2]) > 0.001)) return;\n  const tx = cur ? cur[4] : 0;\n  const ty = cur ? cur[5] : 0;\n  if (!cur || Math.abs(cur[0] - s) > 0.005 || Math.abs(cur[3] - s) > 0.005) {\n    v.setTransform_([s, 0, 0, s, tx, ty]);\n  }\n}\n\nfunction applyIcons() {\n  const s = targetIconScale();\n  for (const name of ICON_CLASSES) {\n    for (const v of views(name)) {\n      applyIconView(v, s);\n    }\n  }\n}\n\nfunction applyAll() {\n  for (const v of views(\"STUIStatusBarStringView\")) {\n    applyStringView(v);\n  }\n  applyIcons();\n}\n\n// Hooks cho chu (dong ho, 4G/5G/LTE, nha mang, % pin...)\nhook(\"STUIStatusBarStringView\", \"applyStyleAttributes:\", (self, orig, attrs) => {\n  orig(attrs);\n  if (enabled) applyStringView(self);\n});\n\nhook(\"STUIStatusBarStringView\", \"setText:\", (self, orig, text) => {\n  orig(text);\n  if (enabled) applyStringView(self);\n});\n\nhook(\"STUIStatusBarStringView\", \"setAttributedText:\", (self, orig, attr) => {\n  orig(attr);\n  if (enabled) applyStringView(self);\n});\n\nhook(\"STUIStatusBarStringView\", \"didMoveToWindow\", (self, orig) => {\n  orig();\n  if (enabled) applyStringView(self);\n});\n\n// Hooks cho icon xuat hien tuc thi (Dinh vi, Khong lam phien/Tap trung, Wi-Fi, Song, Pin, VPN...)\nhook(\"STUIStatusBarImageView\", \"applyStyleAttributes:\", (self, orig, attrs) => {\n  orig(attrs);\n  if (enabled) applyIconView(self);\n});\n\nhook(\"STUIStatusBarImageView\", \"setImage:\", (self, orig, img) => {\n  orig(img);\n  if (enabled) applyIconView(self);\n});\n\nhook(\"STUIStatusBarImageView\", \"didMoveToWindow\", (self, orig) => {\n  orig();\n  if (enabled) applyIconView(self);\n});\n\nhook(\"STUIStatusBarSignalView\", \"applyStyleAttributes:\", (self, orig, attrs) => {\n  orig(attrs);\n  if (enabled) applyIconView(self);\n});\n\nhook(\"STUIStatusBarSignalView\", \"didMoveToWindow\", (self, orig) => {\n  orig();\n  if (enabled) applyIconView(self);\n});\n\nhook(\"_UIBatteryView\", \"didMoveToWindow\", (self, orig) => {\n  orig();\n  if (enabled) applyIconView(self);\n});\n\nhook(\"STUIStatusBarBadgeView\", \"applyStyleAttributes:\", (self, orig, attrs) => {\n  orig(attrs);\n  if (enabled) applyIconView(self);\n});\n\napplyAll();\nonPrefs(() => applyAll());\nonSwitch(state => {\n  enabled = !!state;\n  applyAll();\n});\nevery(2, () => {\n  if (enabled) applyIcons();\n});\nlog(\"SBSize v1.1 ready\");\n"
     }
   ]
 }
